@@ -89,7 +89,7 @@ app.post("/api/categories", async (req, res) => {
       });
     }
     const result = await pool.query(
-      "INSERT INTO categories (name) VALUES ($1) RETURNING id, name0",
+      "INSERT INTO categories (name) VALUES ($1) RETURNING id, name",
       [name],
     );
     res.json({
