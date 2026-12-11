@@ -70,6 +70,39 @@ app.get("/api/categories", async (req, res) => {
   }
 });
 
+app.post("/api/categories", async (req, res) => {
+  const name = (req.body.name || "").trim();
+  if (!name) {
+    return res.status(400).json({
+      error: "Category name is required",
+    });
+  }
+
+  try {
+    const exists = await pool.query(
+      "SELECT id FROM categories WHERE LOWER(name) = LOWER($1)",
+      [name],
+    );
+    if (exists.rowCount > 0) {
+      return res.status(409).json({
+        error: "Category already exists",
+      });
+    }
+    const result = await pool.query(
+      "INSERT INTO categories (name) VALUES ($1) RETURNING id, name0",
+      [name],
+    );
+    res.json({
+      success: true,
+      category: result.rows[0],
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err.message,
+    });
+  }
+});
+
 // POST create product (with optional image)
 app.post("/api/products", async (req, res) => {
   const { name, category_id, price, description, imageSource } = req.body;
