@@ -162,6 +162,51 @@ app.put("/api/products/:id", async (req, res) => {
   }
 });
 
+app.patch("/api/products/:id/stock", async (res, res) => {
+  const { id } = req.params;
+  const adjustment = Number(req.body.adjustment);
+
+  if (!Number.isInteger(adjustment) || adjustment === 0) {
+    return res.status(400).json({
+      error: "adjustment must be a non-zero whole number",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE inventory
+       SET quantity = quantity + $1::int
+       WHERE product_id = $2 AND quantity + $1::int >= 0
+       RETURNING quantity`,
+      [adjustment, id],
+    );
+
+    if (result.rowCount === 0) {
+      const current = await pool.query(
+        "SELECT quantity FROM inventory WHERE product_id = $1",
+        [id],
+      );
+      if (current.rowCount === 0) {
+        return res.status(404).json({
+          error: "Product not found",
+        });
+      }
+      return res.status(400).json({
+        error: `Stock cannot go below 0 (current stock: ${current.rows[0].quantity})`,
+      });
+    }
+
+    res.json({
+      success: true,
+      quantity: result.rows[0].quantity,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err.message,
+    });
+  }
+});
+
 // POST upload-image (for testing Cloudinary directly)
 app.post("/api/upload-image", async (req, res) => {
   try {
