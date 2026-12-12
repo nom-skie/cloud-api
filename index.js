@@ -162,7 +162,7 @@ app.put("/api/products/:id", async (req, res) => {
   }
 });
 
-app.patch("/api/products/:id/stock", async (res, res) => {
+app.patch("/api/products/:id/stock", async (req, res) => {
   const { id } = req.params;
   const adjustment = Number(req.body.adjustment);
 
