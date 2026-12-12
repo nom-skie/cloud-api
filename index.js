@@ -36,6 +36,11 @@ async function uploadImage(imageSource) {
   }
 }
 
+function getPublicId(url) {
+  const match = url && url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-z0-9]+$/i);
+  return match ? match[1] : null;
+}
+
 // Health check
 app.get("/", (req, res) => {
   res.send("ThreadSync Cloud API is running. Try /api/products");
@@ -207,6 +212,56 @@ app.patch("/api/products/:id/stock", async (req, res) => {
   }
 });
 
+app.delete("/api/products/:id", async (req, res) => {
+  const { id } = req.params;
+  const client = await pool.connect();
+
+  try {
+    const used = await client.query(
+      "SELECT COUNT(*)::int AS n FROM order_items WHERE product_id = $1",
+      [id],
+    );
+    if (used.rows[0].n > 0) {
+      return res.status(409).json({
+        error: `Cannot delete: this product appears in ${used.rows[0].n} order item(s).`,
+      });
+    }
+
+    await client.query("BEGIN");
+    await client.query("DELETE FROM inventory WHERE product_id = $1", [id]);
+    const del = await client.query(
+      "DELETE FROM products WHERE id = $1 RETURNING image_url",
+      [id],
+    );
+    if (del.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        error: "Product not found",
+      });
+    }
+    await client.query("COMMIT");
+
+    const publicId = getPublicId(del.rows[0].image_url);
+    if (publicId && del.rows[0].image_url.includes("res.cloudinary.com")) {
+      try {
+        await cloudinary.uploader.destroy(publicId);
+      } catch (e) {
+        console.warn("Cloudinary destroy failed:", e.message);
+      }
+    }
+
+    res.json({
+      success: true,
+    });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    res.status(500).json({
+      error: err.message,
+    });
+  } finally {
+    client.release();
+  }
+});
 // POST upload-image (for testing Cloudinary directly)
 app.post("/api/upload-image", async (req, res) => {
   try {
